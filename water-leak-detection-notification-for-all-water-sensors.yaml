@@ -23,7 +23,7 @@ blueprint:
       description: Actions to be run. {{sensors}} is replaced with the names of sensors that detected moisture.
       selector:
         action: {}
-  source_url: https://oleg31337.link/waterleak.yaml
+  source_url: https://raw.githubusercontent.com/oleg31337/hass-blueprints/refs/heads/main/water-leak-detection-notification-for-all-water-sensors.yaml
 variables:
   sensors: "{%- set result = namespace(sensors=[]) -%}{%- for state in states.binary_sensor | selectattr('attributes.device_class', '==', 'moisture') | selectattr('state', '==', 'on') -%}{%- set result.sensors = result.sensors + [state.name] -%}{%- endfor -%}{{result.sensors|join(', ')}}"
 trigger:

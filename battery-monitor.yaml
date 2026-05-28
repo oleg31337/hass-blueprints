@@ -61,7 +61,7 @@ blueprint:
       selector:
         action: {}
 
-  source_url: https://oleg31337.link/battery-monitor.yaml
+  source_url: https://raw.githubusercontent.com/oleg31337/hass-blueprints/refs/heads/main/battery-monitor.yaml
 
 variables:
   threshold: !input threshold
