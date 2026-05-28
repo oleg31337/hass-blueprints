@@ -18,7 +18,7 @@ blueprint:
           max: 100
           unit_of_measurement: '%'
           mode: slider
-          step: 1
+          step: 5
 
     time:
       name: Time to test on
@@ -61,7 +61,7 @@ blueprint:
       selector:
         action: {}
 
-  source_url: https://raw.githubusercontent.com/oleg31337/hass-blueprints/refs/heads/main/battery-monitor.yaml
+  source_url: https://oleg31337.link/battery-monitor.yaml
 
 variables:
   threshold: !input threshold
@@ -70,9 +70,53 @@ variables:
   sensors_list: >-
     {% set result = namespace(sensors=[]) %}
 
-    {% for state in states.sensor
-        | selectattr('attributes.device_class', '==', 'battery') %}
+    {% for state in states.sensor | selectattr('attributes.device_class', '==', 'battery') %}
 
       {% set value = state.state | float(-1) %}
+
+      {% if value >= 0
+            and value < threshold | int
+            and state.entity_id not in exclude.entity_id %}
+
+        {% set result.sensors = result.sensors + [
+            state.name ~ ' (' ~ (value | int) ~ ' %)'
+        ] %}
+
+      {% endif %}
+
+    {% endfor %}
+
+    {% for state in states.binary_sensor
+          | selectattr('attributes.device_class', '==', 'battery')
+          | selectattr('state', '==', 'on') %}
+
+      {% if state.entity_id not in exclude.entity_id %}
+        {% set result.sensors = result.sensors + [state.name] %}
+      {% endif %}
+
+    {% endfor %}
+
+    {{ result.sensors }}
+
+  sensors: >-
+    {{ sensors_list | join(', ') }}
+
+trigger:
+  - platform: time
+    at: !input time
+
+condition:
+  - condition: template
+    value_template: >-
+      {% set configured_day = (day | int(0)) %}
+      {{ configured_day == 0 or configured_day == now().isoweekday() }}
+
+  - condition: template
+    value_template: >-
+      {{ sensors_list | count > 0 }}
+
+action:
+  - choose: []
+    default: !input actions
 
 mode: single
