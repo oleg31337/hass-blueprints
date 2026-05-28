@@ -1,0 +1,42 @@
+blueprint:
+  name: Water leak notification for water leak sensors
+  description: Execute action if any selected sensor triggers with a list of sensors triggered available
+  domain: automation
+  input:
+    waterleak:
+      name: Sensors to monitor
+      description: Chose sensors to monitor
+      selector:
+        entity:
+          filter:
+            #- domain: binary_sensor
+            - device_class: moisture
+          multiple: true
+    delay:
+      name: For how long water is detected until action?
+      description: Delay until action is triggered
+      default: "00:00:10"
+      selector:
+        time: {}
+    actions:
+      name: Actions
+      description: Actions to be run. {{sensors}} is replaced with the names of sensors that detected moisture.
+      selector:
+        action: {}
+  source_url: https://oleg31337.link/waterleak.yaml
+variables:
+  sensors: "{%- set result = namespace(sensors=[]) -%}{%- for state in states.binary_sensor | selectattr('attributes.device_class', '==', 'moisture') | selectattr('state', '==', 'on') -%}{%- set result.sensors = result.sensors + [state.name] -%}{%- endfor -%}{{result.sensors|join(', ')}}"
+trigger:
+  - platform: state
+    entity_id: !input waterleak
+    not_from:
+      - "unknown"
+      - "unavailable"
+    to: "on"
+    for: !input delay
+condition:
+  - "{{ sensors|length > 0 }}"
+action:
+  - choose: []
+    default: !input actions
+mode: parallel
