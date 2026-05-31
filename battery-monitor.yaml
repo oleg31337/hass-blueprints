@@ -1,122 +1,86 @@
 blueprint:
-  name: Low battery level detection & notification for all battery sensors
-  description: >-
-    Regularly test all sensors with 'battery' device-class for crossing
-    a certain battery level threshold and if so execute an action.
+  name: Daily Low Battery Report
+  description: >
+    Checks all battery powered sensors once per day and sends a notification 
+    if any battery levels are below the configured threshold.
+
+  source_url: https://raw.githubusercontent.com/oleg31337/hass-blueprints/refs/heads/main/battery-monitor.yaml
+
   domain: automation
 
   input:
-    threshold:
-      name: Battery warning level threshold
-      description: >-
-        Battery sensors below threshold are assumed to be low-battery
-        (as well as binary battery sensors with value 'on').
-      default: 20
+    run_time:
+      name: Run Time
+      description: Time of day to perform the battery check.
+      default: "10:00:00"
+      selector:
+        time:
+
+    battery_threshold:
+      name: Battery Threshold
+      description: Notify when battery percentage is below this value.
+      default: 10
       selector:
         number:
-          min: 5
+          min: 1
           max: 100
-          unit_of_measurement: '%'
-          mode: slider
-          step: 5
-
-    time:
-      name: Time to test on
-      description: Test is run at configured time
-      default: '10:00:00'
-      selector:
-        time: {}
-
-    day:
-      name: Weekday to test on
-      description: >-
-        Test is run at configured time either everyday (0)
-        or on a given weekday (1: Monday ... 7: Sunday)
-      default: 0
-      selector:
-        number:
-          min: 0
-          max: 7
-          mode: slider
           step: 1
+          mode: box
+          unit_of_measurement: "%"
 
-    exclude:
-      name: Excluded Sensors
-      description: >-
-        Battery sensors (e.g. smartphone) to exclude from detection.
-        Only entities are supported, devices must be expanded.
-      default:
-        entity_id: []
+    excluded_sensors:
+      name: Excluded Battery Sensors
+      description: Battery sensors that should be ignored.
+      default: []
       selector:
-        target:
-          entity:
-            - device_class:
-                - battery
+        entity:
+          multiple: true
+          filter:
+            - domain: sensor
 
-    actions:
-      name: Actions
-      description: >-
-        Notifications or similar to be run.
-        {{ sensors }} is replaced with the names of sensors being low on battery.
+    low_battery_action:
+      name: Action to Run
+      description: >
+        Action(s) to execute when low batteries are found.
+        The variable 'low_batteries | join('\n')' contains the list of devices
+        and 'threshold' contains the configured threshold.
       selector:
-        action: {}
+        action:
 
-  source_url: https://oleg31337.link/battery-monitor.yaml
-
-variables:
-  threshold: !input threshold
-  exclude: !input exclude
-
-  sensors_list: >-
-    {% set result = namespace(sensors=[]) %}
-
-    {% for state in states.sensor | selectattr('attributes.device_class', '==', 'battery') %}
-
-      {% set value = state.state | float(-1) %}
-
-      {% if value >= 0
-            and value < threshold | int
-            and state.entity_id not in exclude.entity_id %}
-
-        {% set result.sensors = result.sensors + [
-            state.name ~ ' (' ~ (value | int) ~ ' %)'
-        ] %}
-
-      {% endif %}
-
-    {% endfor %}
-
-    {% for state in states.binary_sensor
-          | selectattr('attributes.device_class', '==', 'battery')
-          | selectattr('state', '==', 'on') %}
-
-      {% if state.entity_id not in exclude.entity_id %}
-        {% set result.sensors = result.sensors + [state.name] %}
-      {% endif %}
-
-    {% endfor %}
-
-    {{ result.sensors }}
-
-  sensors: >-
-    {{ sensors_list | join(', ') }}
+mode: single
 
 trigger:
   - platform: time
-    at: !input time
+    at: !input run_time
 
-condition:
-  - condition: template
-    value_template: >-
-      {% set configured_day = (day | int(0)) %}
-      {{ configured_day == 0 or configured_day == now().isoweekday() }}
-
-  - condition: template
-    value_template: >-
-      {{ sensors_list | count > 0 }}
+variables:
+  threshold: !input battery_threshold
+  excluded: !input excluded_sensors
 
 action:
-  - choose: []
-    default: !input actions
+  - variables:
+      low_batteries: >
+        {% set ns = namespace(items=[]) %}
 
-mode: single
+        {% for s in states.sensor %}
+          {% set is_battery =
+               s.attributes.device_class == 'battery' %}
+
+          {% set value = s.state | float(-1) %}
+
+          {% if is_battery
+                and s.entity_id not in excluded
+                and value >= 0
+                and value < threshold %}
+            {% set ns.items = ns.items + [
+              s.name ~ ' (' ~ value | round(0) ~ '%)'
+            ] %}
+          {% endif %}
+        {% endfor %}
+
+        {{ ns.items }}
+
+  - if:
+      - condition: template
+        value_template: "{{ low_batteries | count > 0 }}"
+    then: !input low_battery_action
